@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+@layer components {
+  /* One clear hero action per screen — every primary CTA in the product uses this. */
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-panel bg-accent px-6 py-3 font-semibold text-background transition-transform active:scale-[0.98];
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-panel border border-white/10 bg-panel px-6 py-3 font-medium text-foreground transition-colors hover:bg-panel-raised;
+  }
+
+  .panel {
+    @apply rounded-panel bg-panel p-6;
+  }
+
+  .panel-raised {
+    @apply rounded-panel bg-panel-raised p-6;
+  }
+}
