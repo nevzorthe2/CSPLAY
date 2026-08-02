@@ -1,0 +1,107 @@
+export enum MatchFormat {
+  BO1 = "BO1",
+  BO3 = "BO3",
+}
+
+export enum VetoActionType {
+  BAN = "BAN",
+  PICK = "PICK",
+}
+
+export enum VetoSessionStatus {
+  PENDING = "PENDING",
+  IN_PROGRESS = "IN_PROGRESS",
+  COMPLETED = "COMPLETED",
+  ABANDONED = "ABANDONED",
+}
+
+export enum QueueMode {
+  FIVE_V_FIVE = "5V5",
+  TWO_V_TWO = "2V2",
+  ONE_V_ONE = "1V1",
+}
+
+export enum QueueTicketStatus {
+  SEARCHING = "SEARCHING",
+  MATCHED = "MATCHED",
+  CANCELLED = "CANCELLED",
+  EXPIRED = "EXPIRED",
+}
+
+export enum LobbySessionStatus {
+  AWAITING_JOINS = "AWAITING_JOINS",
+  READY = "READY",
+  CANCELLED = "CANCELLED",
+}
+
+export enum LobbyJoinStatus {
+  PENDING = "PENDING",
+  CONFIRMED = "CONFIRMED",
+  MISSED = "MISSED",
+}
+
+export enum MatchStatus {
+  SCHEDULED = "SCHEDULED",
+  LIVE = "LIVE",
+  COMPLETED = "COMPLETED",
+  CANCELLED = "CANCELLED",
+}
+
+export enum TournamentStatus {
+  UPCOMING = "UPCOMING",
+  REGISTRATION_OPEN = "REGISTRATION_OPEN",
+  LIVE = "LIVE",
+  COMPLETED = "COMPLETED",
+}
+
+export enum BracketMatchStatus {
+  PENDING = "PENDING",
+  LIVE = "LIVE",
+  COMPLETED = "COMPLETED",
+}
+
+export enum MedalTier {
+  GOLD = "GOLD",
+  SILVER = "SILVER",
+  BRONZE = "BRONZE",
+}
+
+export enum TeamRole {
+  OWNER = "OWNER",
+  CAPTAIN = "CAPTAIN",
+  MEMBER = "MEMBER",
+}
+
+export enum ReportReason {
+  CHEATING = "CHEATING",
+  TOXICITY = "TOXICITY",
+  GRIEFING = "GRIEFING",
+  AFK = "AFK",
+  SMURFING = "SMURFING",
+  OTHER = "OTHER",
+}
+
+export enum ReportStatus {
+  PENDING = "PENDING",
+  REVIEWED_ACTIONED = "REVIEWED_ACTIONED",
+  REVIEWED_DISMISSED = "REVIEWED_DISMISSED",
+}
+
+export enum FriendshipStatus {
+  PENDING = "PENDING",
+  ACCEPTED = "ACCEPTED",
+  DECLINED = "DECLINED",
+  BLOCKED = "BLOCKED",
+}
+
+export enum NotificationType {
+  QUEUE_MATCH_FOUND = "QUEUE_MATCH_FOUND",
+  VETO_YOUR_TURN = "VETO_YOUR_TURN",
+  LOBBY_READY = "LOBBY_READY",
+  LOBBY_PENALTY_APPLIED = "LOBBY_PENALTY_APPLIED",
+  MATCH_RESULT = "MATCH_RESULT",
+  FRIEND_REQUEST_RECEIVED = "FRIEND_REQUEST_RECEIVED",
+  FRIEND_REQUEST_ACCEPTED = "FRIEND_REQUEST_ACCEPTED",
+  TOURNAMENT_STARTING = "TOURNAMENT_STARTING",
+  TEAM_INVITE = "TEAM_INVITE",
+}

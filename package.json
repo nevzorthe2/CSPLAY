@@ -1,0 +1,19 @@
+{
+  "name": "csplay",
+  "private": true,
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @csplay/web dev",
+    "dev:api": "pnpm --filter @csplay/api dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @csplay/api prisma:migrate",
+    "db:generate": "pnpm --filter @csplay/api prisma:generate"
+  }
+}

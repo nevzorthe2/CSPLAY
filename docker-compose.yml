@@ -1,0 +1,26 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: csplay
+      POSTGRES_PASSWORD: csplay
+      POSTGRES_DB: csplay
+    ports:
+      - "5432:5432"
+    volumes:
+      - csplay_postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - csplay_redis_data:/data
+
+volumes:
+  csplay_postgres_data:
+  csplay_redis_data:

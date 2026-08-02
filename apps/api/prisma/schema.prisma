@@ -1,0 +1,465 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+model User {
+  id                 String    @id @default(uuid())
+  steamId            String    @unique
+  name               String    @unique
+  region             String
+  elo                Int       @default(1000)
+  level              Int       @default(0)
+  isCalibrated       Boolean   @default(false)
+  calibrationMatchesPlayed Int @default(0)
+  vacBanned          Boolean   @default(false)
+  lastNameChangeAt   DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  nameHistory        NameHistoryEntry[]
+  queueTickets       QueueTicket[]
+  vetoActions        VetoAction[]
+  lobbyJoins         LobbyJoin[]
+  matchPlayers       MatchPlayer[]
+  penalties          QueuePenalty[]
+  tournamentRegs     TournamentRegistration[]
+  tournamentMedals   TournamentMedal[]
+  teamMemberships    TeamMember[]
+  reportsFiled       Report[]              @relation("ReportsFiled")
+  reportsReceived    Report[]              @relation("ReportsReceived")
+  friendshipsFrom    Friendship[]          @relation("FriendshipRequester")
+  friendshipsTo      Friendship[]          @relation("FriendshipAddressee")
+  groupMemberships   GroupMember[]
+  notifications      Notification[]
+
+  @@index([region])
+}
+
+/// Publicly visible (per product decision) — kept even after a player renames.
+model NameHistoryEntry {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  oldName   String
+  changedAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Matchmaking queue
+// ---------------------------------------------------------------------------
+
+enum QueueMode {
+  FIVE_V_FIVE
+  TWO_V_TWO
+  ONE_V_ONE
+}
+
+enum QueueTicketStatus {
+  SEARCHING
+  MATCHED
+  CANCELLED
+  EXPIRED
+}
+
+/// Ephemeral by nature — the live/authoritative copy lives in Redis; rows here
+/// are written for audit/history once a ticket resolves.
+model QueueTicket {
+  id          String            @id @default(uuid())
+  userId      String
+  user        User              @relation(fields: [userId], references: [id])
+  groupId     String?
+  group       Group?            @relation(fields: [groupId], references: [id])
+  mode        QueueMode
+  region      String
+  status      QueueTicketStatus @default(SEARCHING)
+  createdAt   DateTime          @default(now())
+  matchedAt   DateTime?
+  resolvedMatchId String?
+
+  @@index([status, mode, region])
+}
+
+// ---------------------------------------------------------------------------
+// Map veto
+// ---------------------------------------------------------------------------
+
+enum MatchFormat {
+  BO1
+  BO3
+}
+
+enum VetoSessionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum VetoActionType {
+  BAN
+  PICK
+}
+
+model VetoSession {
+  id          String            @id @default(uuid())
+  matchId     String            @unique
+  match       Match             @relation(fields: [matchId], references: [id])
+  format      MatchFormat
+  status      VetoSessionStatus @default(PENDING)
+  turnOrder   Json              // ordered list of team numbers (1|2) describing whose turn each step is
+  currentStep Int               @default(0)
+  turnDeadlineAt DateTime?
+  createdAt   DateTime          @default(now())
+  completedAt DateTime?
+
+  actions     VetoAction[]
+
+  @@index([status])
+}
+
+/// Full log of every ban/pick — including server-generated auto-picks on timeout.
+model VetoAction {
+  id            String        @id @default(uuid())
+  vetoSessionId String
+  vetoSession   VetoSession   @relation(fields: [vetoSessionId], references: [id])
+  step          Int
+  team          Int
+  type          VetoActionType
+  map           String
+  isAutoPick    Boolean       @default(false)
+  actedByUserId String?
+  actedByUser   User?         @relation(fields: [actedByUserId], references: [id])
+  createdAt     DateTime      @default(now())
+
+  @@index([vetoSessionId])
+}
+
+// ---------------------------------------------------------------------------
+// Lobby (server join window)
+// ---------------------------------------------------------------------------
+
+enum LobbySessionStatus {
+  AWAITING_JOINS
+  READY
+  CANCELLED
+}
+
+enum LobbyJoinStatus {
+  PENDING
+  CONFIRMED
+  MISSED
+}
+
+model LobbySession {
+  id           String             @id @default(uuid())
+  matchId      String             @unique
+  match        Match              @relation(fields: [matchId], references: [id])
+  status       LobbySessionStatus @default(AWAITING_JOINS)
+  joinWindowEndsAt DateTime
+  serverAddress String?
+  createdAt    DateTime           @default(now())
+  resolvedAt   DateTime?
+
+  joins        LobbyJoin[]
+}
+
+/// Confirmation MUST come from the game server webhook, never a client call —
+/// see brief section 6 security note.
+model LobbyJoin {
+  id             String          @id @default(uuid())
+  lobbySessionId String
+  lobbySession   LobbySession    @relation(fields: [lobbySessionId], references: [id])
+  userId         String
+  user           User            @relation(fields: [userId], references: [id])
+  status         LobbyJoinStatus @default(PENDING)
+  confirmedAt    DateTime?
+
+  @@unique([lobbySessionId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Penalties ("Presença" / reliability)
+// ---------------------------------------------------------------------------
+
+/// Escalating no-show penalty: 1h -> 2h -> 4h -> 8h -> 16h -> 24h (cap),
+/// strikeCount resets after RECURRENCE_WINDOW_DAYS of no new offense.
+model QueuePenalty {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  strikeCount  Int
+  durationHours Int
+  reason       String   // e.g. "LOBBY_NO_SHOW" | "LOBBY_NO_SHOW_TECHNICAL"
+  startsAt     DateTime @default(now())
+  endsAt       DateTime
+
+  @@index([userId, endsAt])
+}
+
+// ---------------------------------------------------------------------------
+// Matches
+// ---------------------------------------------------------------------------
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+model Match {
+  id            String       @id @default(uuid())
+  format        MatchFormat
+  status        MatchStatus  @default(SCHEDULED)
+  mode          QueueMode
+  region        String
+  bracketMatchId String?     @unique
+  bracketMatch  BracketMatch? @relation(fields: [bracketMatchId], references: [id])
+  mapsPlayed    Json?        // resolved from VetoSession once complete
+  winningTeam   Int?
+  team1Score    Int?
+  team2Score    Int?
+  createdAt     DateTime     @default(now())
+  completedAt   DateTime?
+
+  vetoSession   VetoSession?
+  lobbySession  LobbySession?
+  players       MatchPlayer[]
+  demo          Demo?
+  reports       Report[]
+}
+
+model MatchPlayer {
+  id       String @id @default(uuid())
+  matchId  String
+  match    Match  @relation(fields: [matchId], references: [id])
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  team     Int
+  kills    Int    @default(0)
+  deaths   Int    @default(0)
+  assists  Int    @default(0)
+  eloBefore Int
+  eloAfter  Int?
+
+  @@unique([matchId, userId])
+}
+
+model Demo {
+  id      String @id @default(uuid())
+  matchId String @unique
+  match   Match  @relation(fields: [matchId], references: [id])
+  url     String
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Tournaments
+// ---------------------------------------------------------------------------
+
+enum TournamentStatus {
+  UPCOMING
+  REGISTRATION_OPEN
+  LIVE
+  COMPLETED
+}
+
+enum BracketMatchStatus {
+  PENDING
+  LIVE
+  COMPLETED
+}
+
+model Tournament {
+  id          String           @id @default(uuid())
+  name        String
+  region      String
+  status      TournamentStatus @default(UPCOMING)
+  /// Format per round, e.g. { "quarterfinal": "BO1", "semifinal": "BO3", "final": "BO3" }
+  formatByRound Json
+  startsAt    DateTime
+  rules       String?
+  createdAt   DateTime         @default(now())
+
+  registrations TournamentRegistration[]
+  bracketMatches BracketMatch[]
+}
+
+model TournamentRegistration {
+  id           String     @id @default(uuid())
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id])
+  teamId       String?
+  team         Team?      @relation(fields: [teamId], references: [id])
+  userId       String?
+  user         User?      @relation(fields: [userId], references: [id])
+  registeredAt DateTime   @default(now())
+
+  @@index([tournamentId])
+}
+
+model BracketMatch {
+  id           String              @id @default(uuid())
+  tournamentId String
+  tournament   Tournament          @relation(fields: [tournamentId], references: [id])
+  round        String
+  slot         Int
+  status       BracketMatchStatus  @default(PENDING)
+  team1Id      String?
+  team2Id      String?
+  winnerTeamId String?
+  match        Match?
+
+  @@index([tournamentId, round])
+}
+
+model TournamentMedal {
+  id           String   @id @default(uuid())
+  tournamentId String
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  tier         String   // GOLD | SILVER | BRONZE
+  awardedAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Teams (clans)
+// ---------------------------------------------------------------------------
+
+enum TeamRole {
+  OWNER
+  CAPTAIN
+  MEMBER
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  tag       String
+  elo       Int      @default(1000)
+  createdAt DateTime @default(now())
+
+  members       TeamMember[]
+  trophies      TeamTrophy[]
+  registrations TournamentRegistration[]
+}
+
+model TeamMember {
+  id       String   @id @default(uuid())
+  teamId   String
+  team     Team     @relation(fields: [teamId], references: [id])
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  @@unique([teamId, userId])
+}
+
+/// Distinct from individual TournamentMedal — awarded to the team entity itself.
+model TeamTrophy {
+  id           String   @id @default(uuid())
+  teamId       String
+  team         Team     @relation(fields: [teamId], references: [id])
+  tournamentId String
+  tournamentName String
+  awardedAt    DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+model Report {
+  id             String   @id @default(uuid())
+  reporterUserId String
+  reporter       User     @relation("ReportsFiled", fields: [reporterUserId], references: [id])
+  reportedUserId String
+  reported       User     @relation("ReportsReceived", fields: [reportedUserId], references: [id])
+  matchId        String
+  match          Match    @relation(fields: [matchId], references: [id])
+  reason         String
+  details        String?
+  demoUrl        String?
+  /// Review outcome is intentionally never surfaced to the reporter.
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  reviewedAt     DateTime?
+
+  @@index([reportedUserId])
+}
+
+// ---------------------------------------------------------------------------
+// Social
+// ---------------------------------------------------------------------------
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+/// Requires explicit acceptance by the addressee — never a direct add.
+model Friendship {
+  id            String           @id @default(uuid())
+  requesterId   String
+  requester     User             @relation("FriendshipRequester", fields: [requesterId], references: [id])
+  addresseeId   String
+  addressee     User             @relation("FriendshipAddressee", fields: [addresseeId], references: [id])
+  status        FriendshipStatus @default(PENDING)
+  createdAt     DateTime         @default(now())
+  respondedAt   DateTime?
+
+  @@unique([requesterId, addresseeId])
+}
+
+/// Pre-queue party, capped at 5.
+model Group {
+  id        String   @id @default(uuid())
+  leaderId  String
+  createdAt DateTime @default(now())
+
+  members      GroupMember[]
+  queueTickets QueueTicket[]
+}
+
+model GroupMember {
+  id       String   @id @default(uuid())
+  groupId  String
+  group    Group    @relation(fields: [groupId], references: [id])
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  joinedAt DateTime @default(now())
+
+  @@unique([groupId, userId])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
